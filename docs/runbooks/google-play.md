@@ -7,7 +7,7 @@ FREB's Android app, `tech.freb.app`, reaches testers through Google Play's inter
 [Mobile](../../.github/workflows/mobile.yml)'s Google Play bundle job builds the same release bundle on every pull request, signed with a key made for that run only, and runs the same checks:
 
 - **Signed with an upload key.** `keytool -printcert` must find a signer that is not Android's debug key. Without `android/key.properties`, a release build falls back to the debug key, which Google Play refuses.
-- **`gplay preflight`** ([tamtom/play-console-cli](https://github.com/tamtom/play-console-cli)) reads the bundle offline. It checks the manifest flags, restricted permissions, 64-bit and 16 KB page alignment, secrets left in the bundle, billing, privacy SDKs, the target API floor and the size. It fails on an error.
+- **`gplay preflight`** ([tamtom/play-console-cli](https://github.com/tamtom/play-console-cli)) reads the bundle offline. It checks the manifest flags, restricted permissions, 64-bit and 16 KB page alignment, secrets left in the bundle, billing, privacy SDKs, the target API floor and the size. It fails on an error. Its warning about `BUNDLE-METADATA/com.android.tools.build.gradle/app-metadata.properties` is expected: the Android Gradle plugin writes that file into every bundle, and it never reaches a phone.
 - **`greenlight playscan --aab`** ([RevylAI/greenlight](https://github.com/RevylAI/greenlight)) checks the merged manifest and native code against Google Play's policies and deadlines. It fails on a critical or high finding.
 
 [`mobile/android/play-tools.sh`](../../mobile/android/play-tools.sh) installs both tools, pinned by the SHA-256 each release publishes. To update one, change its version and checksum there.
