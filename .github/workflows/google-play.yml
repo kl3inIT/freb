@@ -79,6 +79,7 @@ jobs:
           if grep -q 'CN=Android Debug' <<<"$signer"; then echo "::error::The bundle is signed with the debug key."; exit 1; fi
           "$RUNNER_TEMP/bin/gplay" preflight --file "$aab" --output table
           "$RUNNER_TEMP/bin/greenlight" playscan --aab "$aab" --exit-code
+          "$RUNNER_TEMP/bin/greenlight" playscan . --exit-code
       - id: bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

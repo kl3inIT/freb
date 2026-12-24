@@ -169,6 +169,7 @@ jobs:
           if grep -q 'CN=Android Debug' <<<"$signer"; then echo "::error::The bundle is signed with the debug key."; exit 1; fi
           "$RUNNER_TEMP/bin/gplay" preflight --file "$aab" --output table
           "$RUNNER_TEMP/bin/greenlight" playscan --aab "$aab" --exit-code
+          "$RUNNER_TEMP/bin/greenlight" playscan . --exit-code
 
   # The browser preview is for the team only (docs/guidelines/mobile.md, Platforms).
   # release.yml builds the preview image on main pushes; PRs build and upload the artifact for review.
