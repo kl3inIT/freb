@@ -1,0 +1,111 @@
+name: Google Play
+
+# By hand: builds the Android App Bundle from main, signs it with the upload key, checks it as Mobile's Google Play
+# bundle job does, and sends it to a Google Play track. The GitHub environment google-play asks its reviewer before
+# the job starts and holds the upload key and the service account (docs/runbooks/google-play.md).
+"on":
+  workflow_dispatch:
+    inputs:
+      track:
+        description: Google Play track to release to
+        type: choice
+        options: [internal]
+        default: internal
+      upload:
+        description: Upload to Google Play; off builds and checks the bundle only, for the first upload by hand
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# One upload at a time: each takes the next version code.
+concurrency:
+  group: google-play
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, check and upload
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: google-play
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version-file: mobile/pubspec.yaml
+          cache: true
+      - run: flutter pub get
+      - name: The upload key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ vars.ANDROID_UPLOAD_KEY_ALIAS }}
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/upload.jks" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
+      # The run number is the version code: it only grows, and Google Play refuses a code it has already taken.
+      - name: Release bundle
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: flutter build appbundle --release --build-number="$BUILD_NUMBER"
+      - name: Forget the upload key
+        if: always()
+        run: rm -f android/key.properties "$RUNNER_TEMP/upload.jks"
+      - name: Check the bundle
+        run: |
+          android/play-tools.sh "$RUNNER_TEMP/bin"
+          aab=build/app/outputs/bundle/release/app-release.aab
+          signer=$(keytool -printcert -jarfile "$aab")
+          grep -q '^Owner:' <<<"$signer" || { echo "::error::The bundle is not signed."; exit 1; }
+          if grep -q 'CN=Android Debug' <<<"$signer"; then echo "::error::The bundle is signed with the debug key."; exit 1; fi
+          "$RUNNER_TEMP/bin/gplay" preflight --file "$aab" --output table
+          "$RUNNER_TEMP/bin/greenlight" playscan --aab "$aab" --exit-code
+          "$RUNNER_TEMP/bin/greenlight" playscan . --exit-code
+      - id: bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: freb-google-play-${{ github.run_number }}
+          path: mobile/build/app/outputs/bundle/release/app-release.aab
+          retention-days: 14
+      - name: Upload to Google Play
+        if: inputs.upload
+        env:
+          SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          TRACK: ${{ inputs.track }}
+        run: |
+          umask 077
+          printf '%s' "$SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-service-account.json"
+          trap 'rm -f "$RUNNER_TEMP/play-service-account.json"' EXIT
+          "$RUNNER_TEMP/bin/gplay" auth login --service-account "$RUNNER_TEMP/play-service-account.json"
+          "$RUNNER_TEMP/bin/gplay" release --package tech.freb.app --track "$TRACK" \
+            --bundle build/app/outputs/bundle/release/app-release.aab --wait --output table
+      - name: Summary
+        env:
+          BUNDLE_URL: ${{ steps.bundle.outputs.artifact-url }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          UPLOADED: ${{ inputs.upload }}
+          TRACK: ${{ inputs.track }}
+        run: |
+          {
+            echo "- Version code $BUILD_NUMBER: [the signed bundle]($BUNDLE_URL), kept 14 days."
+            if [ "$UPLOADED" = true ]; then echo "- Sent to the $TRACK track."; else echo "- Not uploaded: upload it by hand in the Play Console."; fi
+          } >> "$GITHUB_STEP_SUMMARY"

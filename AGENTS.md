@@ -8,7 +8,7 @@
 | Cross-cutting runtime mechanics & invariants | [docs/internals/runtime-and-invariants.md](docs/internals/runtime-and-invariants.md) |
 | Module contracts & test matrices | `docs/specs/<module>.md`, `docs/tests/<module>.md` |
 | Engineering rules & topic guidelines | [docs/conventions.md](docs/conventions.md), [docs/guidelines/](docs/guidelines/) |
-| Operations & releases | [docs/runbooks/backend.md](docs/runbooks/backend.md), [docs/runbooks/ci-cd.md](docs/runbooks/ci-cd.md) |
+| Operations & releases | [docs/runbooks/backend.md](docs/runbooks/backend.md), [docs/runbooks/ci-cd.md](docs/runbooks/ci-cd.md), [docs/runbooks/google-play.md](docs/runbooks/google-play.md) |
 | Vision, roadmap & product brief | [docs/vision.md](docs/vision.md), [docs/roadmap.md](docs/roadmap.md), [docs/brief/](docs/brief/second-bite-app-requirements-it.md) |
 | Accepted decisions & prior research | `docs/decisions/`, [docs/research/](docs/research/README.md) |
 
