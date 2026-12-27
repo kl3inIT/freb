@@ -45,7 +45,7 @@ What the App Store and Google Play check in the app itself (SEC-201):
 - The iOS app runs on iPhone only (`TARGETED_DEVICE_FAMILY = 1`), in portrait, and declares `ITSAppUsesNonExemptEncryption` as `false`: it calls its API over HTTPS only. Android keeps the screen's orientation free.
 - The launcher icons come from `assets/launcher/`: `app-icon.svg` is the FREB logo in white on Tasco blue, and `icon.png` (iOS, 1024 px) and `foreground.png` (Android's adaptive and monochrome icon) are drawn from it. After changing them, run `dart run flutter_launcher_icons`, then put back `ios/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json` and `ios/Runner.xcodeproj/project.pbxproj` with `git checkout`: the tool rewrites both, adding icon sizes for old iPads and breaking an asset-catalogue setting.
 
-Release signing and uploading to TestFlight and Google Play are SEC-14.
+A release for Google Play is signed with the upload key named by `android/key.properties`, which Git ignores; without it, a release build is signed with the debug key. Building, checking and uploading to the internal testing track are in the [Google Play runbook](../docs/runbooks/google-play.md). TestFlight is SEC-14.
 
 ## Generated code
 
