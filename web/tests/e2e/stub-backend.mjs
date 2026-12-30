@@ -2079,6 +2079,11 @@ async function ordersApi(request, response, url) {
     return true;
   }
   if (request.method === "GET" && url.pathname === "/orders") {
+    // This session cookie stands for a server that fails to list orders, for the error screen's test.
+    if (tokenOf(request) === "stub-orders-fail") {
+      problem(response, 500, "PLATFORM_INTERNAL_FAILURE");
+      return true;
+    }
     if (!account) {
       problem(response, 401, "PLATFORM_AUTHENTICATION_REQUIRED");
       return true;

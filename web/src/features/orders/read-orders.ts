@@ -82,18 +82,28 @@ export async function readOrderView(orderId: string): Promise<Read<OrderView | n
   };
 }
 
-async function placedTogether(order: Order): Promise<Order[]> {
+/** The account's orders; null when no one is signed in or the API refuses the session cookie. */
+async function listAccountOrders(
+  query: NonNullable<Parameters<typeof listMyOrders>[0]>["query"],
+): Promise<Order[] | null> {
   const session = await sessionHeaders();
+  if (!session) return null;
+  try {
+    const { data } = await listMyOrders({ query, headers: session });
+    return data.orders;
+  } catch (error) {
+    if (signedOut(error)) return null;
+    throw error;
+  }
+}
+
+async function placedTogether(order: Order): Promise<Order[]> {
   const [mine, kept] = await Promise.all([
-    session
-      ? listMyOrders({ query: { checkout: order.checkoutId, limit: 50 }, headers: session }).then(
-          ({ data }) => data.orders,
-        )
-      : [],
+    listAccountOrders({ checkout: order.checkoutId, limit: 50 }),
     readAllKept(),
   ]);
   const byId = new Map(
-    [order, ...mine, ...(kept ?? [])]
+    [order, ...(mine ?? []), ...(kept ?? [])]
       .filter((part) => part.checkoutId === order.checkoutId)
       .map((part) => [part.id, part]),
   );
@@ -105,15 +115,8 @@ async function placedTogether(order: Order): Promise<Order[]> {
  * is signed in, otherwise those this browser placed without signing in.
  */
 export const readMyOrders = cache(async (state: "open" | "ended"): Promise<Read<Order[]>> => {
-  const session = await sessionHeaders();
-  if (!session) return readKeptOrders(state);
-  try {
-    const { data } = await listMyOrders({ query: { state, limit: 50 }, headers: session });
-    return { known: true, value: data.orders };
-  } catch (error) {
-    if (signedOut(error)) return { known: false };
-    throw error;
-  }
+  const mine = await listAccountOrders({ state, limit: 50 });
+  return mine ? { known: true, value: mine } : readKeptOrders(state);
 });
 
 /** Both lists of the reader's orders, with the moment they were read, against which their days are told. */
@@ -141,17 +144,7 @@ const readAllKept = cache(async (): Promise<Order[] | null> => {
  * orders, and which orders are open, to follow. Nothing when no one is signed in and this browser placed none.
  */
 export async function readUnread(): Promise<{ unread: number; open: string[] }> {
-  const none = { unread: 0, open: [] };
-  const session = await sessionHeaders();
-  let orders: Order[];
-  try {
-    orders = session
-      ? (await listMyOrders({ query: { limit: 50 }, headers: session })).data.orders
-      : ((await readAllKept()) ?? []);
-  } catch (error) {
-    if (signedOut(error)) return none;
-    throw error;
-  }
+  const orders = (await listAccountOrders({ limit: 50 })) ?? (await readAllKept()) ?? [];
   return {
     unread: orders.filter((order) => order.unreadMessages).length,
     open: orders.filter(isOpen).map((order) => order.id),
