@@ -362,6 +362,61 @@ test.describe("ordering from the cart", () => {
     await expectNoSeriousA11yViolations(page);
   });
 
+  // A browser may still hold a session cookie the API no longer accepts, after ordering without signing in.
+  async function orderThenRefuseSession(
+    page: Page,
+    phone: string,
+    session = "refused",
+  ): Promise<string> {
+    await addCroissant(page);
+    await page.goto("/vi/cart");
+    await orderAs(page, "Lan", phone);
+    await expect(page).toHaveURL(ORDER_URL);
+    // At the site's root: a cookie added for the order's address would be sent only under /vi/orders/.
+    const url = new URL("/", page.url()).href;
+    await page.context().addCookies([{ name: "secondbite_session", value: session, url }]);
+    return page.url().split("/").at(-1) ?? "";
+  }
+
+  test("shows a kept order despite a refused session", async ({ page }) => {
+    await orderThenRefuseSession(page, "0900000010");
+    await page.reload();
+    await expect(page.getByRole("heading", { name: /^Đơn #SB-\d+/, level: 1 })).toBeVisible();
+    await expect(dishLine(page)).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+  });
+
+  test("lists the kept orders despite a refused session", async ({ page }) => {
+    const orderId = await orderThenRefuseSession(page, "0900000013");
+    await page.goto("/vi/orders");
+    await expect(page.getByRole("link", { name: "Đang chờ nhận (1)" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Xem đơn" })).toHaveAttribute(
+      "href",
+      `/vi/orders/${orderId}`,
+    );
+    await expectNoSeriousA11yViolations(page);
+  });
+
+  test("counts a kept order's unread messages despite a refused session", async ({ page }) => {
+    test.skip(isWide(page), "The bottom bar, with its count, is a phone's.");
+    const orderId = await orderThenRefuseSession(page, "0900000014");
+    await page.request.post(`/api/__stub/chat/${orderId}`, {
+      data: { from: "seller", text: "Quán đã nhận đơn." },
+    });
+    await page.goto("/vi");
+    await expect(
+      page.getByRole("navigation").getByRole("link", { name: /1.*Đơn của tôi/ }),
+    ).toBeVisible();
+  });
+
+  test("shows the error page when the account's orders cannot be read", async ({ page }) => {
+    const orderId = await orderThenRefuseSession(page, "0900000015", "stub-orders-fail");
+    for (const path of [`/vi/orders/${orderId}`, "/vi/orders"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { name: "Đã có lỗi xảy ra" })).toBeVisible();
+    }
+  });
+
   // Figma O7: someone else ordered first. The cart holds a dish the stub no longer sells beside a croissant,
   // as a cart written before the last portions went would.
   test("says in the server's words why a phone number cannot order (SEC-158)", async ({ page }) => {

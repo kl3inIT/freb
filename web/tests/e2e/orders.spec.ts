@@ -15,4 +15,14 @@ test.describe("my orders", () => {
     ).toHaveAttribute("href", "/vi/sign-in?returnTo=%2Forders");
     await expectNoSeriousA11yViolations(page);
   });
+
+  test("ask someone whose session is refused and who kept no order to sign in", async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: "secondbite_session", value: "refused", url: baseURL! }]);
+    await page.goto("/vi/orders");
+    await expect(page.getByRole("heading", { name: "Chưa thấy đơn nào" })).toBeVisible();
+  });
 });
