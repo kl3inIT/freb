@@ -63,16 +63,7 @@ func checkLiveSocket(t *testing.T, svc service) {
 		t.Fatal(err)
 	}
 
-	// The notice of the placing is delivered after its POST answers, so it may
-	// still reach this socket, once, before or after the subscribed frame.
-	next := func() map[string]any {
-		frame := nextFrame(ctx, t, conn)
-		if frame["type"] == "order" && frame["orderId"] == placed.ID && frame["status"] == "confirmed" {
-			return nextFrame(ctx, t, conn)
-		}
-
-		return frame
-	}
+	next := framesAfterPlacing(ctx, t, conn, placed.ID)
 
 	if got := next(); got["type"] != "subscribed" || got["topic"] != "order:"+placed.ID {
 		t.Fatalf("subscribing answered %v", got)
@@ -85,23 +76,41 @@ func checkLiveSocket(t *testing.T, svc service) {
 	}
 }
 
-// nextFrame reads the next frame as an object, leaving out a resync.
+// framesAfterPlacing reads conn's frames one by one. The notice of the placing
+// is delivered after its POST answers, so it may still reach the socket, before
+// or after the subscribed frame: it is passed over, once in all.
+func framesAfterPlacing(ctx context.Context, t *testing.T, conn *websocket.Conn, orderID string) func() map[string]any {
+	t.Helper()
+
+	placingHeard := false
+
+	return func() map[string]any {
+		t.Helper()
+
+		frame := nextFrame(ctx, t, conn)
+		if !placingHeard && frame["type"] == "order" && frame["orderId"] == orderID && frame["status"] == "confirmed" {
+			placingHeard = true
+
+			return nextFrame(ctx, t, conn)
+		}
+
+		return frame
+	}
+}
+
+// nextFrame reads the next frame as an object.
 func nextFrame(ctx context.Context, t *testing.T, conn *websocket.Conn) map[string]any {
 	t.Helper()
 
-	for {
-		_, data, err := conn.Read(ctx)
-		if err != nil {
-			t.Fatalf("reading a frame: %v", err)
-		}
-
-		var frame map[string]any
-		if err := json.Unmarshal(data, &frame); err != nil {
-			t.Fatalf("frame %q is not an object: %v", data, err)
-		}
-
-		if frame["type"] != "resync" {
-			return frame
-		}
+	_, data, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatalf("reading a frame: %v", err)
 	}
+
+	var frame map[string]any
+	if err := json.Unmarshal(data, &frame); err != nil {
+		t.Fatalf("frame %q is not an object: %v", data, err)
+	}
+
+	return frame
 }
