@@ -94,6 +94,10 @@ func TestOrder(t *testing.T) {
 		"a promotion stops at its budget":            testPromotionBudget,
 		"an order takes the best promotion":          testPromotionBestRule,
 		"admins run promotions and pay sellers":      testPromotionsForAdmins,
+		"orders sharing dishes never deadlock":       testDishesTakenInOneOrder,
+		"an order ends once":                         testOrderEndsOnceAtOnce,
+		"orders at once keep to the budget":          testPromotionBudgetAtOnce,
+		"units changed while orders take some":       testUnitsChangedAtOnce,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
