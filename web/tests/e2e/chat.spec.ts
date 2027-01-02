@@ -112,6 +112,16 @@ test.describe("the live order pages", () => {
     // Three failed tries take about seven seconds; the page then reads every fifteen.
     await expect(page.getByText("Món đã sẵn sàng")).toBeVisible({ timeout: 40_000 });
   });
+
+  test("read the chat's new messages by polling when the socket cannot open", async ({ page }) => {
+    await refuseLive(page);
+    const orderId = await placeOrder(page, "0900000016");
+    await page.goto(`/vi/orders/${orderId}/chat`);
+    await hydrated(page.getByRole("textbox"));
+
+    await sellerSays(page, orderId, "Có tin mới nè");
+    await expect(page.getByText("Có tin mới nè")).toBeVisible({ timeout: 40_000 });
+  });
 });
 
 for (const width of WIDTHS) {
@@ -153,16 +163,6 @@ for (const width of WIDTHS) {
         log.getByText("Cảm ơn bạn!"),
       );
       await expectNoSeriousA11yViolations(page);
-    });
-
-    test("reads what is new by polling when the socket cannot open", async ({ page }) => {
-      await refuseLive(page);
-      const orderId = await placeOrder(page, `09000001${width % 100}`);
-      await page.goto(`/vi/orders/${orderId}/chat`);
-      await hydrated(page.getByRole("textbox"));
-
-      await sellerSays(page, orderId, "Có tin mới nè");
-      await expect(page.getByText("Có tin mới nè")).toBeVisible({ timeout: 40_000 });
     });
 
     test("stays writable once collected, and is only read once the order is cancelled", async ({
