@@ -1,7 +1,6 @@
 package order
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -44,7 +43,7 @@ func (s *Service) Cancel(ctx context.Context, id uuid.UUID, access, reason strin
 			return fmt.Errorf("cancelling the order: %w", err)
 		}
 
-		for _, l := range o.Lines {
+		for _, l := range byOffer(o.Lines) {
 			if err := s.offers.Return(ctx, tx, l.OfferID, l.Units); err != nil {
 				return err
 			}
@@ -239,12 +238,7 @@ func (s *Service) Reopen(ctx context.Context, id uuid.UUID) (Order, error) {
 		}
 
 		if o.Status == StatusRefused && o.RefuseReason.foodKept() {
-			// One order of identifiers, so two orders sharing offers never wait on each other's rows.
-			lines := slices.SortedFunc(slices.Values(o.Lines), func(a, b Line) int {
-				return cmp.Compare(a.OfferID.String(), b.OfferID.String())
-			})
-
-			for _, l := range lines {
+			for _, l := range byOffer(o.Lines) {
 				// Without the cap per order: the order met it when placed, and a
 				// reopening corrects the store's refusal (SEC-205).
 				if err := s.offers.TakeBack(ctx, tx, l.OfferID, l.Units); err != nil {
@@ -312,7 +306,7 @@ func (s *Service) Refuse(ctx context.Context, id uuid.UUID, reason RefuseReason,
 		}
 
 		if reason.foodKept() {
-			for _, l := range o.Lines {
+			for _, l := range byOffer(o.Lines) {
 				if err := s.offers.Return(ctx, tx, l.OfferID, l.Units); err != nil {
 					return err
 				}
@@ -336,6 +330,12 @@ func (s *Service) Refuse(ctx context.Context, id uuid.UUID, reason RefuseReason,
 	s.logged(ctx, "order refused", "order.order.refused", id, caller)
 
 	return s.Get(ctx, id, "")
+}
+
+// byOffer sorts lines by their offers' identifiers, the order Place takes them
+// in, so two orders sharing offers never wait on each other's rows.
+func byOffer(lines []Line) []Line {
+	return slices.SortedFunc(slices.Values(lines), func(a, b Line) int { return compareIDs(a.OfferID, b.OfferID) })
 }
 
 // staffOf returns the caller when they are one of the order's seller's people;

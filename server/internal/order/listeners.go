@@ -193,7 +193,7 @@ func (s *Service) RefuseWithdrawnOffer(ctx context.Context, e offer.WithdrawnEve
 				return fmt.Errorf("refusing the order: %w", err)
 			}
 
-			for _, l := range o.Lines {
+			for _, l := range byOffer(o.Lines) {
 				if l.OfferID == e.OfferID {
 					continue
 				}

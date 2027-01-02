@@ -53,8 +53,6 @@ Requirements of [docs/specs/order.md](../specs/order.md) and the checks that hol
 | The operations are in the contract | `TestOpenAPIDocumentIsCurrent` (`cmd/secondbite/openapi_test.go`) |
 | A seller's moved point is copied onto its order to collect, not onto one handed over; delivered twice, nothing more changes; an unknown seller is ignored | `TestOrder` › orders and offers follow their seller |
 | One address placing a 61st order in ten minutes is refused with 429 and `Retry-After` (SEC-160) | `TestService` › one address asking too often is refused with a wait |
-
-Not covered by a test: two staff handing over at once (held by the row lock, which the store and its customer confirming at once does test).
 | A new order, the customer's cancel and message push to the seller's topic; ready, a refusal with its reason and the store's message push to the order's topic; a hand-over pushes nothing | `TestOrder` › pushes tell of each change (`internal/order/push_test.go`) |
 | A customer is reminded once, 30 minutes before the window, unless they ordered within it; a moved window is told once however often its event arrives | `TestOrder` › pushes tell of time |
 | A promotion takes its discount off a new customer's order, keeps to its limit per phone and day, leaves an order too small alone, gives the discount back when the order is cancelled, and treats the customer as returning the next day | `TestOrder` › a promotion takes its discounts (`internal/order/promotion_test.go`) |
@@ -71,3 +69,11 @@ Not covered by a test: two staff handing over at once (held by the row lock, whi
 | Three orders whose window ended in the last thirty days with no hand-over stop the phone number; it orders again once the oldest leaves the thirty days | `TestOrderLimits` › missed orders stop a phone number for some days |
 | Only admins read and change the order settings; a value out of range and a save at a stale version are refused; a change is audited as `order_settings.change` | `TestOrderLimits` › admins change the limits; `TestService` › every admin change is audited (`cmd/secondbite`) |
 | Admins count what became of the units of the posts they list: collected, held and missed (expired, or refused for the food) with their orders, a cancelled order's unit left again; a filter matching nothing counts nothing; customers and an unknown status are refused | `TestOrder` › admins count what became of posts' units (`internal/order/units_test.go`); `TestService` › the report counts a store's views, posts and orders (`cmd/secondbite/report_test.go`) |
+| An order cancelled, refused, refused for a withdrawn dish or reopened while another of the same dishes is placed, the dishes' names sorting against their identifiers: both go through and the units add up, with no deadlock (#315) | `TestOrder` › orders sharing dishes never deadlock (`internal/order/at_once_test.go`) |
+| One order cancelled twice and handed over at once: the first call ends it, the others are refused, and its units come back once, or not at all when the hand-over came first; held by the order's row lock (#315) | `TestOrder` › an order ends once (`internal/order/at_once_test.go`) |
+| Four orders of four dishes by four phone numbers at once, with a budget for two discounts: two are discounted; held by the promotion's row lock (#315) | `TestOrder` › orders at once keep to the budget (`internal/order/at_once_test.go`) |
+| A store raising or lowering a dish's units while an order takes some or gives some back: the units left count that order, and lowering below what it took is refused; held by the offer's row lock (#315) | `TestOrder` › units changed while orders take some (`internal/order/at_once_test.go`) |
+
+The checks of `at_once_test.go` hold the row the calls meet at until every call waits for it, so each race happens on every run.
+
+Not covered by a test: two staff handing over one order at once. The row lock that "an order ends once" checks holds it too; the store and its customer confirming at once passes without that lock.
