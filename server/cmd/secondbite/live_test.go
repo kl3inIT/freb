@@ -63,13 +63,24 @@ func checkLiveSocket(t *testing.T, svc service) {
 		t.Fatal(err)
 	}
 
-	if got := nextFrame(ctx, t, conn); got["type"] != "subscribed" || got["topic"] != "order:"+placed.ID {
+	// The notice of the placing is delivered after its POST answers, so it may
+	// still reach this socket, once, before or after the subscribed frame.
+	next := func() map[string]any {
+		frame := nextFrame(ctx, t, conn)
+		if frame["type"] == "order" && frame["orderId"] == placed.ID && frame["status"] == "confirmed" {
+			return nextFrame(ctx, t, conn)
+		}
+
+		return frame
+	}
+
+	if got := next(); got["type"] != "subscribed" || got["topic"] != "order:"+placed.ID {
 		t.Fatalf("subscribing answered %v", got)
 	}
 
 	send(t, http.MethodPost, svc.base+"/orders/"+placed.ID+"/ready", owner, nil).decode(t, http.StatusOK, &orderResponse{})
 
-	if got := nextFrame(ctx, t, conn); got["type"] != "order" || got["orderId"] != placed.ID || got["status"] != "ready" {
+	if got := next(); got["type"] != "order" || got["orderId"] != placed.ID || got["status"] != "ready" {
 		t.Errorf("the notice of the order turning ready: %v", got)
 	}
 }
